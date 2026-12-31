@@ -4,6 +4,7 @@ import {
   ActiveTab,
   BackendStatus,
   BodyMeasurements,
+  BodyProfile,
   BodySnapshot,
   DEFAULT_MEASUREMENTS,
   EstimatedMetrics,
@@ -61,6 +62,7 @@ function generateId(): string {
 
 export interface BodyStoreState {
   measurements: BodyMeasurements;
+  bodyProfile: BodyProfile;
   snapshots: BodySnapshot[];
   activeSnapshotId: string | null;
   compareSnapshotId: string | null;
@@ -75,6 +77,7 @@ export interface BodyStoreState {
 
   setMeasurement: <K extends keyof BodyMeasurements>(key: K, value: BodyMeasurements[K]) => void;
   setMeasurements: (measurements: BodyMeasurements) => void;
+  setBodyProfile: (profile: BodyProfile) => void;
   resetMeasurements: () => void;
   saveSnapshot: (label: string, notes?: string) => BodySnapshot;
   deleteSnapshot: (id: string) => void;
@@ -95,6 +98,7 @@ export const useBodyStore = create<BodyStoreState>()(
   persist(
     (set, get) => ({
       measurements: { ...DEFAULT_MEASUREMENTS },
+      bodyProfile: 'neutral',
       snapshots: INITIAL_SNAPSHOTS,
       activeSnapshotId: 'snap-checkin-02',
       compareSnapshotId: null,
@@ -122,9 +126,12 @@ export const useBodyStore = create<BodyStoreState>()(
           activeSnapshotId: null,
         }),
 
+      setBodyProfile: (profile) => set({ bodyProfile: profile }),
+
       resetMeasurements: () =>
         set({
           measurements: { ...DEFAULT_MEASUREMENTS },
+          bodyProfile: 'neutral',
           activeSnapshotId: null,
           compareSnapshotId: null,
           compareBlend: 0,
@@ -227,6 +234,7 @@ export const useBodyStore = create<BodyStoreState>()(
       name: 'human-mesh-studio-storage',
       partialize: (state) => ({
         measurements: state.measurements,
+        bodyProfile: state.bodyProfile,
         snapshots: state.snapshots,
         activeSnapshotId: state.activeSnapshotId,
         compareSnapshotId: state.compareSnapshotId,
