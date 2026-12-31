@@ -11,7 +11,7 @@ import { Canvas, useThree } from '@react-three/fiber';
 import { ContactShadows, Grid, OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { Box, Eye, Grid3X3, Layers } from 'lucide-react';
+import { Box, Eye, Grid3X3, Layers, Ruler } from 'lucide-react';
 import { useBodyStore } from '../store/useBodyStore';
 import { BodyMeasurements, BodyProfile } from '../types/body';
 import {
@@ -20,6 +20,7 @@ import {
   buildSculptedTorsoGeometry,
   computeAnatomyMetrics,
 } from '../utils/bodyMeshBuilder';
+import { MeasurementRings3D } from './MeasurementRings3D';
 
 type CameraPreset = 'front' | 'side' | 'back' | 'threeQuarter';
 
@@ -311,6 +312,9 @@ export function BodyViewer3D() {
   const customGlbUrl = useBodyStore((state) => state.customGlbUrl);
   const useBackendMesh = useBodyStore((state) => state.useBackendMesh);
   const setUseBackendMesh = useBodyStore((state) => state.setUseBackendMesh);
+  const showMeasurementRings = useBodyStore((state) => state.showMeasurementRings);
+  const setShowMeasurementRings = useBodyStore((state) => state.setShowMeasurementRings);
+  const activeHighlightZone = useBodyStore((state) => state.activeHighlightZone);
 
   const [wireframe, setWireframe] = useState(false);
   const [showGhost, setShowGhost] = useState(true);
@@ -391,6 +395,21 @@ export function BodyViewer3D() {
             </button>
           )}
 
+          {!canShowBackendMesh && (
+            <button
+              type="button"
+              onClick={() => setShowMeasurementRings(!showMeasurementRings)}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium backdrop-blur-md transition ${
+                showMeasurementRings
+                  ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200'
+                  : 'border-slate-700 bg-slate-950/80 text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <Ruler className="h-3.5 w-3.5" />
+              <span>Rings</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => setWireframe((w) => !w)}
@@ -461,6 +480,13 @@ export function BodyViewer3D() {
                 measurements={compareSnapshot.measurements}
                 profile={bodyProfile}
                 ghost
+              />
+            )}
+            {showMeasurementRings && (
+              <MeasurementRings3D
+                measurements={displayedMeasurements}
+                profile={bodyProfile}
+                activeHighlightZone={activeHighlightZone}
               />
             )}
           </>
