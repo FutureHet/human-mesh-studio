@@ -63,6 +63,12 @@
       "minimum": 30,
       "maximum": 95,
       "default": 55
+    },
+    "body_profile": {
+      "type": "string",
+      "description": "Optional anatomical frame proportion profile.",
+      "enum": ["neutral", "athletic", "masculine", "feminine"],
+      "default": "neutral"
     }
   }
 }
