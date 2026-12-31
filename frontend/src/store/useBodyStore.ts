@@ -70,6 +70,7 @@ export interface BodyStoreState {
   compareBlend: number;
   activeTab: ActiveTab;
   showMeasurementRings: boolean;
+  showDiffHeatmap: boolean;
   activeHighlightZone: MeasurementZone | null;
   customGlbUrl: string | null;
   useBackendMesh: boolean;
@@ -90,6 +91,7 @@ export interface BodyStoreState {
   setCompareBlend: (blend: number) => void;
   setActiveTab: (tab: ActiveTab) => void;
   setShowMeasurementRings: (show: boolean) => void;
+  setShowDiffHeatmap: (show: boolean) => void;
   setActiveHighlightZone: (zone: MeasurementZone | null) => void;
   setCustomGlbBase64: (base64: string) => void;
   setCustomGlbBlob: (blob: Blob) => void;
@@ -110,6 +112,7 @@ export const useBodyStore = create<BodyStoreState>()(
       compareBlend: 0,
       activeTab: 'measure',
       showMeasurementRings: true,
+      showDiffHeatmap: true,
       activeHighlightZone: null,
       customGlbUrl: null,
       useBackendMesh: false,
@@ -200,6 +203,8 @@ export const useBodyStore = create<BodyStoreState>()(
 
       setShowMeasurementRings: (show) => set({ showMeasurementRings: show }),
 
+      setShowDiffHeatmap: (show) => set({ showDiffHeatmap: show }),
+
       setActiveHighlightZone: (zone) => set({ activeHighlightZone: zone }),
 
       setCustomGlbBase64: (base64) => {
@@ -252,6 +257,7 @@ export const useBodyStore = create<BodyStoreState>()(
         compareBlend: state.compareBlend,
         activeTab: state.activeTab,
         showMeasurementRings: state.showMeasurementRings,
+        showDiffHeatmap: state.showDiffHeatmap,
       }),
     },
   ),
