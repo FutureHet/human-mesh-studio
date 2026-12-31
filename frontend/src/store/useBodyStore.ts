@@ -8,6 +8,7 @@ import {
   BodySnapshot,
   DEFAULT_MEASUREMENTS,
   EstimatedMetrics,
+  MeasurementZone,
 } from '../types/body';
 
 const INITIAL_SNAPSHOTS: BodySnapshot[] = [
@@ -68,6 +69,9 @@ export interface BodyStoreState {
   compareSnapshotId: string | null;
   compareBlend: number;
   activeTab: ActiveTab;
+  showMeasurementRings: boolean;
+  showDiffHeatmap: boolean;
+  activeHighlightZone: MeasurementZone | null;
   customGlbUrl: string | null;
   useBackendMesh: boolean;
   backendStatus: BackendStatus;
@@ -86,6 +90,9 @@ export interface BodyStoreState {
   setCompareSnapshot: (id: string | null) => void;
   setCompareBlend: (blend: number) => void;
   setActiveTab: (tab: ActiveTab) => void;
+  setShowMeasurementRings: (show: boolean) => void;
+  setShowDiffHeatmap: (show: boolean) => void;
+  setActiveHighlightZone: (zone: MeasurementZone | null) => void;
   setCustomGlbBase64: (base64: string) => void;
   setCustomGlbBlob: (blob: Blob) => void;
   clearCustomGlb: () => void;
@@ -104,6 +111,9 @@ export const useBodyStore = create<BodyStoreState>()(
       compareSnapshotId: null,
       compareBlend: 0,
       activeTab: 'measure',
+      showMeasurementRings: true,
+      showDiffHeatmap: true,
+      activeHighlightZone: null,
       customGlbUrl: null,
       useBackendMesh: false,
       backendStatus: 'idle',
@@ -191,6 +201,12 @@ export const useBodyStore = create<BodyStoreState>()(
 
       setActiveTab: (tab) => set({ activeTab: tab }),
 
+      setShowMeasurementRings: (show) => set({ showMeasurementRings: show }),
+
+      setShowDiffHeatmap: (show) => set({ showDiffHeatmap: show }),
+
+      setActiveHighlightZone: (zone) => set({ activeHighlightZone: zone }),
+
       setCustomGlbBase64: (base64) => {
         const blob = base64ToBlob(base64);
         get().setCustomGlbBlob(blob);
@@ -240,6 +256,8 @@ export const useBodyStore = create<BodyStoreState>()(
         compareSnapshotId: state.compareSnapshotId,
         compareBlend: state.compareBlend,
         activeTab: state.activeTab,
+        showMeasurementRings: state.showMeasurementRings,
+        showDiffHeatmap: state.showDiffHeatmap,
       }),
     },
   ),

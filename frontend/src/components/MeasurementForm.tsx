@@ -2,7 +2,13 @@ import { useState } from 'react';
 import { BookmarkPlus, Cpu, Loader2, RotateCcw, User } from 'lucide-react';
 import { deformBodyMesh } from '../api/client';
 import { useBodyStore } from '../store/useBodyStore';
-import { BODY_PROFILE_PRESETS, BodyMeasurements } from '../types/body';
+import { BODY_PROFILE_PRESETS, BodyMeasurements, MeasurementZone } from '../types/body';
+
+const RING_ZONES = new Set<string>(['chest_cm', 'waist_cm', 'hip_cm', 'arm_cm', 'thigh_cm']);
+
+function toMeasurementZone(key: keyof BodyMeasurements): MeasurementZone | null {
+  return RING_ZONES.has(key) ? (key as MeasurementZone) : null;
+}
 
 interface MeasurementFieldConfig {
   key: keyof BodyMeasurements;
@@ -28,6 +34,7 @@ export function MeasurementForm() {
   const bodyProfile = useBodyStore((state) => state.bodyProfile);
   const setMeasurement = useBodyStore((state) => state.setMeasurement);
   const setBodyProfile = useBodyStore((state) => state.setBodyProfile);
+  const setActiveHighlightZone = useBodyStore((state) => state.setActiveHighlightZone);
   const resetMeasurements = useBodyStore((state) => state.resetMeasurements);
   const saveSnapshot = useBodyStore((state) => state.saveSnapshot);
   const setCustomGlbBlob = useBodyStore((state) => state.setCustomGlbBlob);
@@ -129,8 +136,16 @@ export function MeasurementForm() {
       <div className="space-y-3.5 rounded-2xl border border-slate-800 bg-slate-900/50 p-4">
         {MEASUREMENT_FIELDS.map(({ key, label, unit, min, max, step }) => {
           const value = measurements[key];
+          const zone = toMeasurementZone(key);
           return (
-            <div key={key} className="space-y-1.5">
+            <div
+              key={key}
+              className="space-y-1.5 rounded-lg p-1 -m-1 transition hover:bg-slate-800/35"
+              onMouseEnter={() => setActiveHighlightZone(zone)}
+              onMouseLeave={() => setActiveHighlightZone(null)}
+              onFocus={() => setActiveHighlightZone(zone)}
+              onBlur={() => setActiveHighlightZone(null)}
+            >
               <div className="flex items-center justify-between gap-2">
                 <label htmlFor={`input-${key}`} className="text-xs font-medium text-slate-200">
                   {label}

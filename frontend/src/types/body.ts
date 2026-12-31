@@ -1,5 +1,7 @@
 export type BodyProfile = 'neutral' | 'athletic' | 'masculine' | 'feminine';
 
+export type MeasurementZone = 'chest_cm' | 'waist_cm' | 'hip_cm' | 'arm_cm' | 'thigh_cm';
+
 export interface BodyProfilePreset {
   id: BodyProfile;
   label: string;

@@ -11,7 +11,7 @@ import { Canvas, useThree } from '@react-three/fiber';
 import { ContactShadows, Grid, OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { Box, Eye, Grid3X3, Layers } from 'lucide-react';
+import { Box, Eye, Flame, Grid3X3, Layers, Ruler } from 'lucide-react';
 import { useBodyStore } from '../store/useBodyStore';
 import { BodyMeasurements, BodyProfile } from '../types/body';
 import {
@@ -20,6 +20,13 @@ import {
   buildSculptedTorsoGeometry,
   computeAnatomyMetrics,
 } from '../utils/bodyMeshBuilder';
+import {
+  applyTorsoHeatmapColors,
+  applyUniformHeatmapColor,
+  computeZoneDeltas,
+  ZoneDeltas,
+} from '../utils/diffHeatmap';
+import { MeasurementRings3D } from './MeasurementRings3D';
 
 type CameraPreset = 'front' | 'side' | 'back' | 'threeQuarter';
 
@@ -58,6 +65,7 @@ interface ParametricHumanMeshProps {
   profile: BodyProfile;
   wireframe?: boolean;
   ghost?: boolean;
+  heatmapDeltas?: ZoneDeltas | null;
 }
 
 function ParametricHumanMesh({
@@ -65,11 +73,14 @@ function ParametricHumanMesh({
   profile,
   wireframe = false,
   ghost = false,
+  heatmapDeltas = null,
 }: ParametricHumanMeshProps) {
   const metrics = useMemo(
     () => computeAnatomyMetrics(measurements, profile),
     [measurements, profile],
   );
+
+  const useHeatmap = Boolean(heatmapDeltas && !ghost && !wireframe);
 
   const geometries = useMemo(() => {
     const torso = buildSculptedTorsoGeometry(metrics, profile);
@@ -77,8 +88,17 @@ function ParametricHumanMesh({
     const rightArm = buildSculptedArmGeometry(metrics, 1);
     const leftLeg = buildSculptedLegGeometry(metrics, -1);
     const rightLeg = buildSculptedLegGeometry(metrics, 1);
+
+    if (useHeatmap && heatmapDeltas) {
+      applyTorsoHeatmapColors(torso, metrics.heightM, heatmapDeltas);
+      applyUniformHeatmapColor(leftArm, heatmapDeltas.arm);
+      applyUniformHeatmapColor(rightArm, heatmapDeltas.arm);
+      applyUniformHeatmapColor(leftLeg, heatmapDeltas.thigh);
+      applyUniformHeatmapColor(rightLeg, heatmapDeltas.thigh);
+    }
+
     return { torso, leftArm, rightArm, leftLeg, rightLeg };
-  }, [metrics, profile]);
+  }, [metrics, profile, useHeatmap, heatmapDeltas]);
 
   useEffect(() => {
     return () => {
@@ -101,17 +121,28 @@ function ParametricHumanMesh({
             transparent: true,
             opacity: 0.28,
             depthWrite: false,
+            vertexColors: false,
           }
         : {
-            color: wireframe ? '#38bdf8' : '#cbd5e1',
+            color: useHeatmap ? '#ffffff' : wireframe ? '#38bdf8' : '#cbd5e1',
             roughness: 0.42,
             metalness: 0.14,
             wireframe,
             transparent: false,
             opacity: 1,
             depthWrite: true,
+            vertexColors: useHeatmap,
           },
-    [ghost, wireframe],
+    [ghost, wireframe, useHeatmap],
+  );
+
+  const neutralMaterialProps = useMemo(
+    () => ({
+      ...materialProps,
+      color: ghost ? '#22d3ee' : wireframe ? '#38bdf8' : '#cbd5e1',
+      vertexColors: false,
+    }),
+    [materialProps, ghost, wireframe],
   );
 
   const h = metrics.heightM;
@@ -135,7 +166,7 @@ function ParametricHumanMesh({
         receiveShadow={!ghost}
       >
         <sphereGeometry args={[1, 32, 24]} />
-        <meshStandardMaterial {...materialProps} />
+        <meshStandardMaterial {...neutralMaterialProps} />
       </mesh>
 
       {/* Sculpted Left & Right Arms */}
@@ -164,7 +195,7 @@ function ParametricHumanMesh({
           receiveShadow={!ghost}
         >
           <sphereGeometry args={[1, 20, 14]} />
-          <meshStandardMaterial {...materialProps} />
+          <meshStandardMaterial {...neutralMaterialProps} />
         </mesh>
       ))}
     </group>
@@ -311,6 +342,11 @@ export function BodyViewer3D() {
   const customGlbUrl = useBodyStore((state) => state.customGlbUrl);
   const useBackendMesh = useBodyStore((state) => state.useBackendMesh);
   const setUseBackendMesh = useBodyStore((state) => state.setUseBackendMesh);
+  const showMeasurementRings = useBodyStore((state) => state.showMeasurementRings);
+  const setShowMeasurementRings = useBodyStore((state) => state.setShowMeasurementRings);
+  const showDiffHeatmap = useBodyStore((state) => state.showDiffHeatmap);
+  const setShowDiffHeatmap = useBodyStore((state) => state.setShowDiffHeatmap);
+  const activeHighlightZone = useBodyStore((state) => state.activeHighlightZone);
 
   const [wireframe, setWireframe] = useState(false);
   const [showGhost, setShowGhost] = useState(true);
@@ -331,6 +367,14 @@ export function BodyViewer3D() {
     if (!compareSnapshot) return measurements;
     return interpolateMeasurements(compareSnapshot.measurements, measurements, compareBlend);
   }, [compareSnapshot, measurements, compareBlend]);
+
+  const activeHeatmapDeltas = useMemo(() => {
+    if (!compareSnapshot || !showDiffHeatmap) return null;
+    // Show full snapshot delta when blend is 0 so users immediately see the diff map,
+    // or scaled delta as they scrub through the transformation.
+    const effectiveBlend = compareBlend > 0.02 ? compareBlend : 1;
+    return computeZoneDeltas(compareSnapshot.measurements, measurements, effectiveBlend);
+  }, [compareSnapshot, showDiffHeatmap, measurements, compareBlend]);
 
   const canShowBackendMesh = Boolean(customGlbUrl && useBackendMesh && !glbFailed);
 
@@ -377,17 +421,47 @@ export function BodyViewer3D() {
           )}
 
           {compareSnapshot && !canShowBackendMesh && (
+            <>
+              <button
+                type="button"
+                onClick={() => setShowDiffHeatmap(!showDiffHeatmap)}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium backdrop-blur-md transition ${
+                  showDiffHeatmap
+                    ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200'
+                    : 'border-slate-700 bg-slate-950/80 text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                <Flame className="h-3.5 w-3.5" />
+                <span>Heatmap</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowGhost((g) => !g)}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium backdrop-blur-md transition ${
+                  showGhost
+                    ? 'border-cyan-500/40 bg-cyan-500/15 text-cyan-200'
+                    : 'border-slate-700 bg-slate-950/80 text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                <Layers className="h-3.5 w-3.5" />
+                <span>Ghost</span>
+              </button>
+            </>
+          )}
+
+          {!canShowBackendMesh && (
             <button
               type="button"
-              onClick={() => setShowGhost((g) => !g)}
+              onClick={() => setShowMeasurementRings(!showMeasurementRings)}
               className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium backdrop-blur-md transition ${
-                showGhost
-                  ? 'border-cyan-500/40 bg-cyan-500/15 text-cyan-200'
+                showMeasurementRings
+                  ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200'
                   : 'border-slate-700 bg-slate-950/80 text-slate-400 hover:text-slate-200'
               }`}
             >
-              <Layers className="h-3.5 w-3.5" />
-              <span>Ghost Overlay</span>
+              <Ruler className="h-3.5 w-3.5" />
+              <span>Rings</span>
             </button>
           )}
 
@@ -455,12 +529,20 @@ export function BodyViewer3D() {
               measurements={displayedMeasurements}
               profile={bodyProfile}
               wireframe={wireframe}
+              heatmapDeltas={activeHeatmapDeltas}
             />
             {compareSnapshot && showGhost && (
               <ParametricHumanMesh
                 measurements={compareSnapshot.measurements}
                 profile={bodyProfile}
                 ghost
+              />
+            )}
+            {showMeasurementRings && (
+              <MeasurementRings3D
+                measurements={displayedMeasurements}
+                profile={bodyProfile}
+                activeHighlightZone={activeHighlightZone}
               />
             )}
           </>
@@ -490,6 +572,16 @@ export function BodyViewer3D() {
 
         <CameraRig preset={preset} presetVersion={presetVersion} />
       </Canvas>
+
+      {/* DEXA Diff Heatmap Legend */}
+      {activeHeatmapDeltas && !canShowBackendMesh && !wireframe && (
+        <div className="pointer-events-none absolute bottom-11 left-4 z-10 flex items-center gap-2 rounded-xl border border-slate-800/90 bg-slate-950/85 px-3 py-1.5 text-[11px] backdrop-blur-md">
+          <span className="font-mono text-cyan-300">-6 cm</span>
+          <div className="h-2 w-24 rounded-full bg-gradient-to-r from-cyan-500 via-slate-300 to-emerald-500" />
+          <span className="font-mono text-emerald-300">+6 cm</span>
+          <span className="ml-1 text-slate-400">Surface Δ</span>
+        </div>
+      )}
 
       {/* Bottom HUD */}
       <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-wrap items-center justify-between gap-2 bg-gradient-to-t from-slate-950/90 via-slate-950/40 to-transparent px-4 py-3 text-xs text-slate-400">
