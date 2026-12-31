@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://human-mesh-studio.local/schemas/measurements.schema.json",
+  "title": "BodyMeasurements",
+  "description": "Canonical anthropometric body measurements shared between the Human Mesh Studio frontend and backend.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "height_cm",
+    "weight_kg",
+    "chest_cm",
+    "waist_cm",
+    "hip_cm",
+    "arm_cm",
+    "thigh_cm"
+  ],
+  "properties": {
+    "height_cm": {
+      "type": "number",
+      "description": "Standing height in centimeters.",
+      "minimum": 120,
+      "maximum": 230,
+      "default": 175
+    },
+    "weight_kg": {
+      "type": "number",
+      "description": "Body mass in kilograms.",
+      "minimum": 30,
+      "maximum": 250,
+      "default": 72
+    },
+    "chest_cm": {
+      "type": "number",
+      "description": "Chest circumference in centimeters.",
+      "minimum": 60,
+      "maximum": 160,
+      "default": 96
+    },
+    "waist_cm": {
+      "type": "number",
+      "description": "Natural waist circumference in centimeters.",
+      "minimum": 45,
+      "maximum": 160,
+      "default": 80
+    },
+    "hip_cm": {
+      "type": "number",
+      "description": "Hip circumference in centimeters.",
+      "minimum": 60,
+      "maximum": 170,
+      "default": 96
+    },
+    "arm_cm": {
+      "type": "number",
+      "description": "Upper arm circumference in centimeters.",
+      "minimum": 18,
+      "maximum": 65,
+      "default": 32
+    },
+    "thigh_cm": {
+      "type": "number",
+      "description": "Upper thigh circumference in centimeters.",
+      "minimum": 30,
+      "maximum": 95,
+      "default": 55
+    }
+  }
+}
