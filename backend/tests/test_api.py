@@ -175,3 +175,27 @@ def test_cors_allows_configured_origins_and_blocks_arbitrary_origin() -> None:
         },
     )
     assert blocked.headers.get("access-control-allow-origin") is None
+
+
+def test_deform_supports_body_profiles() -> None:
+    glb_payloads: dict[str, bytes] = {}
+    for profile in ("neutral", "athletic", "masculine", "feminine"):
+        response = client.post(
+            "/api/v1/deform",
+            json={
+                "height_cm": 175.0,
+                "weight_kg": 72.0,
+                "chest_cm": 96.0,
+                "waist_cm": 80.0,
+                "hip_cm": 96.0,
+                "arm_cm": 32.0,
+                "thigh_cm": 55.0,
+                "body_profile": profile,
+            },
+        )
+        assert response.status_code == 200
+        assert response.content[:4] == b"glTF"
+        glb_payloads[profile] = response.content
+
+    assert glb_payloads["masculine"] != glb_payloads["feminine"]
+    assert glb_payloads["athletic"] != glb_payloads["neutral"]

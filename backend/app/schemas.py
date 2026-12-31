@@ -1,6 +1,10 @@
 """Pydantic v2 request and response schemas."""
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
+
+BodyProfile = Literal["neutral", "athletic", "masculine", "feminine"]
 
 
 class MeasurementsInput(BaseModel):
@@ -13,6 +17,7 @@ class MeasurementsInput(BaseModel):
     hip_cm: float = Field(default=96.0, ge=60.0, le=170.0)
     arm_cm: float = Field(default=32.0, ge=18.0, le=65.0)
     thigh_cm: float = Field(default=55.0, ge=30.0, le=95.0)
+    body_profile: BodyProfile = Field(default="neutral")
 
 
 class HealthResponse(BaseModel):

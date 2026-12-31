@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { BookmarkPlus, Cpu, Loader2, RotateCcw } from 'lucide-react';
+import { BookmarkPlus, Cpu, Loader2, RotateCcw, User } from 'lucide-react';
 import { deformBodyMesh } from '../api/client';
 import { useBodyStore } from '../store/useBodyStore';
-import { BodyMeasurements } from '../types/body';
+import { BODY_PROFILE_PRESETS, BodyMeasurements } from '../types/body';
 
 interface MeasurementFieldConfig {
   key: keyof BodyMeasurements;
@@ -25,7 +25,9 @@ const MEASUREMENT_FIELDS: ReadonlyArray<MeasurementFieldConfig> = [
 
 export function MeasurementForm() {
   const measurements = useBodyStore((state) => state.measurements);
+  const bodyProfile = useBodyStore((state) => state.bodyProfile);
   const setMeasurement = useBodyStore((state) => state.setMeasurement);
+  const setBodyProfile = useBodyStore((state) => state.setBodyProfile);
   const resetMeasurements = useBodyStore((state) => state.resetMeasurements);
   const saveSnapshot = useBodyStore((state) => state.saveSnapshot);
   const setCustomGlbBlob = useBodyStore((state) => state.setCustomGlbBlob);
@@ -54,7 +56,7 @@ export function MeasurementForm() {
     setIsGenerating(true);
     setFeedback(null);
     try {
-      const blob = await deformBodyMesh(measurements);
+      const blob = await deformBodyMesh({ ...measurements, body_profile: bodyProfile });
       setCustomGlbBlob(blob);
       setBackendStatus('online', null);
       setFeedback({
@@ -88,6 +90,38 @@ export function MeasurementForm() {
           <p className="text-[11px] font-medium uppercase tracking-wider text-slate-400">WHtR</p>
           <p className="mt-1 text-lg font-semibold text-emerald-300">{whtr.toFixed(2)}</p>
           <p className="text-[11px] text-slate-500">Waist / Height</p>
+        </div>
+      </div>
+
+      {/* Body Frame Profile Selector */}
+      <div className="rounded-2xl border border-slate-800 bg-slate-900/50 p-3.5">
+        <div className="mb-2 flex items-center justify-between">
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-200">
+            <User className="h-3.5 w-3.5 text-cyan-400" />
+            <span>Body Frame Profile</span>
+          </div>
+          <span className="text-[11px] text-slate-500">
+            {BODY_PROFILE_PRESETS.find((p) => p.id === bodyProfile)?.description}
+          </span>
+        </div>
+        <div className="grid grid-cols-4 gap-1.5">
+          {BODY_PROFILE_PRESETS.map((preset) => {
+            const active = bodyProfile === preset.id;
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => setBodyProfile(preset.id)}
+                className={`rounded-xl border px-2 py-1.5 text-xs font-medium transition ${
+                  active
+                    ? 'border-cyan-500/50 bg-cyan-500/15 text-cyan-200 shadow-sm'
+                    : 'border-slate-800 bg-slate-950/70 text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                }`}
+              >
+                {preset.label}
+              </button>
+            );
+          })}
         </div>
       </div>
 

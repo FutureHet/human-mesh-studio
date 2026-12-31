@@ -19,6 +19,15 @@ _REF_ARM_CM = 32.0
 _REF_THIGH_CM = 55.0
 _REF_BMI = _REF_WEIGHT_KG / ((_REF_HEIGHT_CM / 100.0) ** 2)
 
+# Profile-specific anatomical proportion modifiers:
+# (shoulder_mult, chest_depth_bias, hip_width_mult, waist_taper_mult)
+_PROFILE_MODIFIERS: dict[str, tuple[float, float, float, float]] = {
+    "neutral": (1.16, 0.00, 1.00, 1.00),
+    "athletic": (1.24, 0.03, 0.98, 0.96),
+    "masculine": (1.27, 0.02, 0.95, 1.01),
+    "feminine": (1.07, 0.04, 1.06, 0.93),
+}
+
 
 def compute_shape_params(measurements: MeasurementsInput) -> ShapeParams:
     """Compute normalized parametric deformation weights from raw measurements."""
@@ -122,21 +131,37 @@ def _build_torso(
     hip_rx: float,
     hip_rz: float,
     softness: float,
+    body_profile: str = "neutral",
 ) -> tuple[trimesh.Trimesh, float]:
     """Build smooth lofted pelvis, torso, shoulders, and neck."""
-    shoulder_rx = max(chest_rx * 1.16, waist_rx * 1.28)
+    shoulder_mult, _, hip_mult, waist_mult = _PROFILE_MODIFIERS.get(
+        body_profile, _PROFILE_MODIFIERS["neutral"]
+    )
+    adj_hip_rx = hip_rx * hip_mult
+    adj_waist_rx = waist_rx * waist_mult
+    shoulder_rx = max(chest_rx * shoulder_mult, adj_waist_rx * 1.24)
     shoulder_rz = chest_rz * 0.86
     neck_rx = 0.032 * height_m * (0.85 + 0.15 * softness)
     neck_rz = 0.033 * height_m * (0.85 + 0.15 * softness)
 
     profile = [
         # (y_frac, z_offset_m, rx, rz)
-        (0.452, -0.005, hip_rx * 0.56, hip_rz * 0.62),
-        (0.482, -0.010, hip_rx * 0.94, hip_rz * 0.96),
-        (0.518, -0.014, hip_rx * 1.00, hip_rz * 1.02),
-        (0.560, -0.006, (hip_rx * 0.55 + waist_rx * 0.45), (hip_rz * 0.55 + waist_rz * 0.45)),
-        (0.615, 0.004, waist_rx * 1.00, waist_rz * 1.00),
-        (0.675, 0.008, (waist_rx * 0.35 + chest_rx * 0.65), (waist_rz * 0.35 + chest_rz * 0.65)),
+        (0.452, -0.005, adj_hip_rx * 0.56, hip_rz * 0.62),
+        (0.482, -0.010, adj_hip_rx * 0.94, hip_rz * 0.96),
+        (0.518, -0.014, adj_hip_rx * 1.00, hip_rz * 1.02),
+        (
+            0.560,
+            -0.006,
+            (adj_hip_rx * 0.55 + adj_waist_rx * 0.45),
+            (hip_rz * 0.55 + waist_rz * 0.45),
+        ),
+        (0.615, 0.004, adj_waist_rx * 1.00, waist_rz * 1.00),
+        (
+            0.675,
+            0.008,
+            (adj_waist_rx * 0.35 + chest_rx * 0.65),
+            (waist_rz * 0.35 + chest_rz * 0.65),
+        ),
         (0.735, 0.012, chest_rx * 1.00, chest_rz * 1.02),
         (0.782, 0.006, shoulder_rx * 0.96, chest_rz * 0.94),
         (0.812, -0.002, shoulder_rx * 1.00, shoulder_rz),
@@ -291,9 +316,13 @@ def generate_body_glb(measurements: MeasurementsInput) -> tuple[bytes, ShapePara
     height_m = measurements.height_cm / 100.0
     softness = max(0.75, min(1.45, shape_params.bmi_factor))
 
-    # Depth-to-width ratios scale slightly with BMI for realistic body volume
+    _, chest_depth_bias, _, _ = _PROFILE_MODIFIERS.get(
+        measurements.body_profile, _PROFILE_MODIFIERS["neutral"]
+    )
+
+    # Depth-to-width ratios scale slightly with BMI and body profile for realistic volume
     chest_rx, chest_rz = _ellipse_semi_axes(
-        measurements.chest_cm / 100.0, 0.72 + 0.06 * (softness - 1.0)
+        measurements.chest_cm / 100.0, 0.72 + chest_depth_bias + 0.06 * (softness - 1.0)
     )
     waist_rx, waist_rz = _ellipse_semi_axes(
         measurements.waist_cm / 100.0, 0.76 + 0.08 * (softness - 1.0)
@@ -313,6 +342,7 @@ def generate_body_glb(measurements: MeasurementsInput) -> tuple[bytes, ShapePara
         hip_rx=hip_rx,
         hip_rz=hip_rz,
         softness=softness,
+        body_profile=measurements.body_profile,
     )
     head = _build_head(height_m=height_m, softness=softness)
     left_arm = _build_arm(side=-1.0, height_m=height_m, shoulder_rx=shoulder_rx, arm_r=arm_r)

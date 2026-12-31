@@ -13,7 +13,13 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { Box, Eye, Grid3X3, Layers } from 'lucide-react';
 import { useBodyStore } from '../store/useBodyStore';
-import { BodyMeasurements } from '../types/body';
+import { BodyMeasurements, BodyProfile } from '../types/body';
+import {
+  buildSculptedArmGeometry,
+  buildSculptedLegGeometry,
+  buildSculptedTorsoGeometry,
+  computeAnatomyMetrics,
+} from '../utils/bodyMeshBuilder';
 
 type CameraPreset = 'front' | 'side' | 'back' | 'threeQuarter';
 
@@ -49,58 +55,40 @@ function interpolateMeasurements(
 
 interface ParametricHumanMeshProps {
   measurements: BodyMeasurements;
+  profile: BodyProfile;
   wireframe?: boolean;
   ghost?: boolean;
 }
 
 function ParametricHumanMesh({
   measurements,
+  profile,
   wireframe = false,
   ghost = false,
 }: ParametricHumanMeshProps) {
-  const heightScale = Math.max(0.75, Math.min(1.25, measurements.height_cm / 175));
-  const bmi = measurements.weight_kg / Math.pow(measurements.height_cm / 100, 2);
-  const massFactor = Math.max(0.84, Math.min(1.26, Math.sqrt(bmi / 23.5)));
+  const metrics = useMemo(
+    () => computeAnatomyMetrics(measurements, profile),
+    [measurements, profile],
+  );
 
-  // Convert circumferences (cm) into effective meters radii
-  const chestR = (measurements.chest_cm / (2 * Math.PI) / 100) * (0.9 + 0.1 * massFactor);
-  const waistR = (measurements.waist_cm / (2 * Math.PI) / 100) * (0.9 + 0.1 * massFactor);
-  const hipR = (measurements.hip_cm / (2 * Math.PI) / 100) * (0.9 + 0.1 * massFactor);
-  const armR = Math.max(0.032, (measurements.arm_cm / (2 * Math.PI) / 100) * 0.92);
-  const thighR = Math.max(0.055, (measurements.thigh_cm / (2 * Math.PI) / 100) * 0.92);
-
-  // Elliptical torso aspect ratio (wider side-to-side, slightly flatter front-to-back)
-  const torsoWidthScale = 1.18;
-  const torsoDepthScale = 0.82;
-
-  const shoulderWidthX = Math.max(chestR * torsoWidthScale + 0.045, 0.195);
-  const hipOffsetX = Math.max(hipR * torsoWidthScale * 0.56, 0.092);
-
-  const torsoGeometry = useMemo(() => {
-    const profile: THREE.Vector2[] = [
-      new THREE.Vector2(0.001, 0.0),
-      new THREE.Vector2(hipR * 0.72, 0.03),
-      new THREE.Vector2(hipR * 0.98, 0.11),
-      new THREE.Vector2(hipR * 0.95, 0.19),
-      new THREE.Vector2(waistR * 0.96, 0.28),
-      new THREE.Vector2(waistR * 0.92, 0.36),
-      new THREE.Vector2((waistR * 0.4 + chestR * 0.6), 0.47),
-      new THREE.Vector2(chestR * 1.03, 0.57),
-      new THREE.Vector2(chestR * 1.05, 0.64),
-      new THREE.Vector2(chestR * 0.88, 0.70),
-      new THREE.Vector2(0.068 * massFactor, 0.74),
-      new THREE.Vector2(0.055 * massFactor, 0.77),
-    ];
-    const geom = new THREE.LatheGeometry(profile, 40);
-    geom.computeVertexNormals();
-    return geom;
-  }, [chestR, waistR, hipR, massFactor]);
+  const geometries = useMemo(() => {
+    const torso = buildSculptedTorsoGeometry(metrics, profile);
+    const leftArm = buildSculptedArmGeometry(metrics, -1);
+    const rightArm = buildSculptedArmGeometry(metrics, 1);
+    const leftLeg = buildSculptedLegGeometry(metrics, -1);
+    const rightLeg = buildSculptedLegGeometry(metrics, 1);
+    return { torso, leftArm, rightArm, leftLeg, rightLeg };
+  }, [metrics, profile]);
 
   useEffect(() => {
     return () => {
-      torsoGeometry.dispose();
+      geometries.torso.dispose();
+      geometries.leftArm.dispose();
+      geometries.rightArm.dispose();
+      geometries.leftLeg.dispose();
+      geometries.rightLeg.dispose();
     };
-  }, [torsoGeometry]);
+  }, [geometries]);
 
   const materialProps = useMemo(
     () =>
@@ -126,44 +114,23 @@ function ParametricHumanMesh({
     [ghost, wireframe],
   );
 
-  const neckRadius = 0.054 * (0.85 + 0.15 * massFactor);
-  const headRadiusX = 0.088 * (0.94 + 0.06 * massFactor);
-  const headRadiusY = 0.112;
-  const headRadiusZ = 0.098 * (0.94 + 0.06 * massFactor);
-
-  const upperArmTopR = armR * 0.98;
-  const upperArmBotR = armR * 0.78;
-  const forearmTopR = armR * 0.76;
-  const forearmBotR = armR * 0.56;
-
-  const thighTopR = thighR * 0.98;
-  const thighBotR = thighR * 0.68;
-  const calfTopR = thighR * 0.64;
-  const calfBotR = thighR * 0.44;
+  const h = metrics.heightM;
+  const ankleX = Math.max(metrics.hip.rx * 0.44, 0.056 * h);
+  const footW = Math.max(0.025 * h, metrics.thighR * 0.46);
+  const footH = 0.024 * h;
+  const footLen = 0.142 * h;
 
   return (
-    <group scale={[1, heightScale, 1]}>
-      {/* Sculpted Torso */}
-      <mesh
-        geometry={torsoGeometry}
-        position={[0, 0.82, 0]}
-        scale={[torsoWidthScale, 1, torsoDepthScale]}
-        castShadow={!ghost}
-        receiveShadow={!ghost}
-      >
-        <meshStandardMaterial {...materialProps} />
-      </mesh>
-
-      {/* Neck */}
-      <mesh position={[0, 1.60, 0]} castShadow={!ghost} receiveShadow={!ghost}>
-        <cylinderGeometry args={[neckRadius * 0.92, neckRadius * 1.06, 0.11, 24]} />
+    <group>
+      {/* Continuous Sculpted Torso, Shoulders & Neck */}
+      <mesh geometry={geometries.torso} castShadow={!ghost} receiveShadow={!ghost}>
         <meshStandardMaterial {...materialProps} />
       </mesh>
 
       {/* Head */}
       <mesh
-        position={[0, 1.74, 0.008]}
-        scale={[headRadiusX, headRadiusY, headRadiusZ]}
+        position={[0, 0.938 * h, 0.008 * h]}
+        scale={[metrics.headRx, metrics.headRy, metrics.headRz]}
         castShadow={!ghost}
         receiveShadow={!ghost}
       >
@@ -171,94 +138,34 @@ function ParametricHumanMesh({
         <meshStandardMaterial {...materialProps} />
       </mesh>
 
-      {/* Left & Right Arms */}
+      {/* Sculpted Left & Right Arms */}
+      <mesh geometry={geometries.leftArm} castShadow={!ghost} receiveShadow={!ghost}>
+        <meshStandardMaterial {...materialProps} />
+      </mesh>
+      <mesh geometry={geometries.rightArm} castShadow={!ghost} receiveShadow={!ghost}>
+        <meshStandardMaterial {...materialProps} />
+      </mesh>
+
+      {/* Sculpted Left & Right Legs */}
+      <mesh geometry={geometries.leftLeg} castShadow={!ghost} receiveShadow={!ghost}>
+        <meshStandardMaterial {...materialProps} />
+      </mesh>
+      <mesh geometry={geometries.rightLeg} castShadow={!ghost} receiveShadow={!ghost}>
+        <meshStandardMaterial {...materialProps} />
+      </mesh>
+
+      {/* Left & Right Feet resting flush at y = 0 */}
       {([-1, 1] as const).map((side) => (
-        <group key={`arm-${side}`} position={[side * shoulderWidthX, 1.49, 0]}>
-          {/* Shoulder Deltoid */}
-          <mesh castShadow={!ghost} receiveShadow={!ghost}>
-            <sphereGeometry args={[upperArmTopR * 1.06, 20, 16]} />
-            <meshStandardMaterial {...materialProps} />
-          </mesh>
-
-          {/* Upper Arm */}
-          <group rotation={[0, 0, side * 0.13]}>
-            <mesh position={[0, -0.15, 0]} castShadow={!ghost} receiveShadow={!ghost}>
-              <cylinderGeometry args={[upperArmTopR, upperArmBotR, 0.30, 22]} />
-              <meshStandardMaterial {...materialProps} />
-            </mesh>
-
-            {/* Elbow */}
-            <mesh position={[0, -0.305, 0]} castShadow={!ghost} receiveShadow={!ghost}>
-              <sphereGeometry args={[upperArmBotR * 0.98, 18, 14]} />
-              <meshStandardMaterial {...materialProps} />
-            </mesh>
-
-            {/* Forearm */}
-            <group position={[0, -0.305, 0]} rotation={[0.06, 0, -side * 0.04]}>
-              <mesh position={[0, -0.135, 0]} castShadow={!ghost} receiveShadow={!ghost}>
-                <cylinderGeometry args={[forearmTopR, forearmBotR, 0.27, 20]} />
-                <meshStandardMaterial {...materialProps} />
-              </mesh>
-
-              {/* Hand */}
-              <mesh
-                position={[0, -0.305, 0.01]}
-                scale={[forearmBotR * 0.95, 0.062, forearmBotR * 0.65]}
-                castShadow={!ghost}
-                receiveShadow={!ghost}
-              >
-                <sphereGeometry args={[1, 16, 14]} />
-                <meshStandardMaterial {...materialProps} />
-              </mesh>
-            </group>
-          </group>
-        </group>
-      ))}
-
-      {/* Left & Right Legs */}
-      {([-1, 1] as const).map((side) => (
-        <group key={`leg-${side}`} position={[side * hipOffsetX, 0.86, 0]}>
-          {/* Hip Joint */}
-          <mesh castShadow={!ghost} receiveShadow={!ghost}>
-            <sphereGeometry args={[thighTopR * 0.96, 20, 16]} />
-            <meshStandardMaterial {...materialProps} />
-          </mesh>
-
-          {/* Thigh */}
-          <mesh position={[0, -0.21, 0]} castShadow={!ghost} receiveShadow={!ghost}>
-            <cylinderGeometry args={[thighTopR, thighBotR, 0.42, 24]} />
-            <meshStandardMaterial {...materialProps} />
-          </mesh>
-
-          {/* Knee */}
-          <mesh position={[0, -0.425, 0.008]} castShadow={!ghost} receiveShadow={!ghost}>
-            <sphereGeometry args={[thighBotR * 0.95, 18, 14]} />
-            <meshStandardMaterial {...materialProps} />
-          </mesh>
-
-          {/* Calf / Shin */}
-          <mesh position={[0, -0.635, -0.004]} castShadow={!ghost} receiveShadow={!ghost}>
-            <cylinderGeometry args={[calfTopR, calfBotR, 0.40, 22]} />
-            <meshStandardMaterial {...materialProps} />
-          </mesh>
-
-          {/* Ankle */}
-          <mesh position={[0, -0.835, 0]} castShadow={!ghost} receiveShadow={!ghost}>
-            <sphereGeometry args={[calfBotR * 0.92, 16, 12]} />
-            <meshStandardMaterial {...materialProps} />
-          </mesh>
-
-          {/* Foot */}
-          <mesh
-            position={[0, -0.845, 0.055]}
-            scale={[calfBotR * 1.05, 0.028, 0.115]}
-            castShadow={!ghost}
-            receiveShadow={!ghost}
-          >
-            <sphereGeometry args={[1, 18, 14]} />
-            <meshStandardMaterial {...materialProps} />
-          </mesh>
-        </group>
+        <mesh
+          key={`foot-${side}`}
+          position={[side * ankleX, footH * 0.85, footLen * 0.24]}
+          scale={[footW, footH, footLen * 0.5]}
+          castShadow={!ghost}
+          receiveShadow={!ghost}
+        >
+          <sphereGeometry args={[1, 20, 14]} />
+          <meshStandardMaterial {...materialProps} />
+        </mesh>
       ))}
     </group>
   );
@@ -397,6 +304,7 @@ function CameraRig({ preset, presetVersion }: CameraRigProps) {
 
 export function BodyViewer3D() {
   const measurements = useBodyStore((state) => state.measurements);
+  const bodyProfile = useBodyStore((state) => state.bodyProfile);
   const snapshots = useBodyStore((state) => state.snapshots);
   const compareSnapshotId = useBodyStore((state) => state.compareSnapshotId);
   const compareBlend = useBodyStore((state) => state.compareBlend);
@@ -525,7 +433,11 @@ export function BodyViewer3D() {
         {canShowBackendMesh && customGlbUrl ? (
           <GlbErrorBoundary
             fallback={
-              <ParametricHumanMesh measurements={displayedMeasurements} wireframe={wireframe} />
+              <ParametricHumanMesh
+                measurements={displayedMeasurements}
+                profile={bodyProfile}
+                wireframe={wireframe}
+              />
             }
           >
             <BackendGlbMesh
@@ -539,9 +451,17 @@ export function BodyViewer3D() {
           </GlbErrorBoundary>
         ) : (
           <>
-            <ParametricHumanMesh measurements={displayedMeasurements} wireframe={wireframe} />
+            <ParametricHumanMesh
+              measurements={displayedMeasurements}
+              profile={bodyProfile}
+              wireframe={wireframe}
+            />
             {compareSnapshot && showGhost && (
-              <ParametricHumanMesh measurements={compareSnapshot.measurements} ghost />
+              <ParametricHumanMesh
+                measurements={compareSnapshot.measurements}
+                profile={bodyProfile}
+                ghost
+              />
             )}
           </>
         )}

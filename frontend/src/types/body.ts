@@ -1,3 +1,18 @@
+export type BodyProfile = 'neutral' | 'athletic' | 'masculine' | 'feminine';
+
+export interface BodyProfilePreset {
+  id: BodyProfile;
+  label: string;
+  description: string;
+}
+
+export const BODY_PROFILE_PRESETS: ReadonlyArray<BodyProfilePreset> = [
+  { id: 'neutral', label: 'Neutral', description: 'Balanced anatomical proportions' },
+  { id: 'athletic', label: 'Athletic', description: 'Broader shoulders & tapered waist' },
+  { id: 'masculine', label: 'Masculine', description: 'Wider upper frame & straighter hip' },
+  { id: 'feminine', label: 'Feminine', description: 'Softer shoulders & fuller hip curve' },
+];
+
 export interface BodyMeasurements {
   height_cm: number;
   weight_kg: number;
@@ -6,6 +21,7 @@ export interface BodyMeasurements {
   hip_cm: number;
   arm_cm: number;
   thigh_cm: number;
+  body_profile?: BodyProfile;
 }
 
 export const DEFAULT_MEASUREMENTS: BodyMeasurements = {
