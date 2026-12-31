@@ -9,7 +9,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { ArrowRightLeft, BookmarkPlus, Check, Trash2, TrendingDown } from 'lucide-react';
+import { ArrowRightLeft, BookmarkPlus, Check, Flame, Trash2, TrendingDown } from 'lucide-react';
 import { useBodyStore } from '../store/useBodyStore';
 
 function formatShortDate(iso: string): string {
@@ -29,11 +29,13 @@ export function ProgressTimeline() {
   const activeSnapshotId = useBodyStore((state) => state.activeSnapshotId);
   const compareSnapshotId = useBodyStore((state) => state.compareSnapshotId);
   const compareBlend = useBodyStore((state) => state.compareBlend);
+  const showDiffHeatmap = useBodyStore((state) => state.showDiffHeatmap);
   const saveSnapshot = useBodyStore((state) => state.saveSnapshot);
   const deleteSnapshot = useBodyStore((state) => state.deleteSnapshot);
   const loadSnapshot = useBodyStore((state) => state.loadSnapshot);
   const setCompareSnapshot = useBodyStore((state) => state.setCompareSnapshot);
   const setCompareBlend = useBodyStore((state) => state.setCompareBlend);
+  const setShowDiffHeatmap = useBodyStore((state) => state.setShowDiffHeatmap);
 
   const [label, setLabel] = useState('');
   const [notes, setNotes] = useState('');
@@ -104,13 +106,27 @@ export function ProgressTimeline() {
             <span>Before / After 3D Morph</span>
           </div>
           {compareSnapshot && (
-            <button
-              type="button"
-              onClick={() => setCompareSnapshot(null)}
-              className="text-[11px] font-medium text-slate-400 hover:text-rose-300"
-            >
-              Exit Compare
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShowDiffHeatmap(!showDiffHeatmap)}
+                className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium transition ${
+                  showDiffHeatmap
+                    ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200'
+                    : 'border-slate-700 bg-slate-800/80 text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                <Flame className="h-3 w-3" />
+                <span>3D Heatmap</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setCompareSnapshot(null)}
+                className="text-[11px] font-medium text-slate-400 hover:text-rose-300"
+              >
+                Exit Compare
+              </button>
+            </div>
           )}
         </div>
 
